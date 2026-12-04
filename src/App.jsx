@@ -57,8 +57,8 @@ function Dialog({ dialog, onClose, onSubmit }) {
   );
 }
 
-function DriverFilter({ driver, count, active, onSelect }) {
-  return <button className={`driver-filter ${active ? 'active' : ''}`} type="button" onClick={onSelect}><span>{driver.name}</span><b className="count-badge">{count}</b></button>;
+function DriverFilter({ driver, count, active, onSelect, dropTarget }) {
+  return <button className={`driver-filter ${active ? 'active' : ''} ${dropTarget ? 'drop-target' : ''}`} type="button" data-driver-id={driver.id} onClick={onSelect}><span>{driver.name}</span><b className="count-badge">{count}</b></button>;
 }
 
 function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, onDelete, onAssign, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onStartDrag, onTouchDragStart, onTouchDragMove, onTouchDragEnd }) {
@@ -224,10 +224,33 @@ export default function App() {
     window.removeEventListener('touchend', session.up);
     window.removeEventListener('touchcancel', session.cancel);
     window.removeEventListener('blur', session.cancel);
+    if (session.autoScrollFrame) window.cancelAnimationFrame(session.autoScrollFrame);
     session.ghost.remove();
     dragSession.current = null;
     setDragId(null);
     setDragTarget(null);
+  };
+
+  const resolveDropTarget = (clientX, clientY, id) => {
+    const element = document.elementFromPoint(clientX, clientY);
+    const driver = element?.closest('[data-driver-id]');
+    if (driver && driver.dataset.driverId) return { id, driverId: driver.dataset.driverId, targetId: null, place: null };
+    const target = element?.closest('[data-item-id]');
+    if (!target || target.dataset.itemId === id) return { id, driverId: null, targetId: null, place: null };
+    const bounds = target.getBoundingClientRect();
+    return { id, driverId: null, targetId: target.dataset.itemId, place: clientY < bounds.top + bounds.height / 2 ? 'before' : 'after' };
+  };
+
+  const beginAutoScroll = () => {
+    const tick = () => {
+      const session = dragSession.current;
+      if (!session) return;
+      const edge = 90;
+      const speed = session.lastY < edge ? -Math.max(4, Math.round((edge - session.lastY) / 8)) : session.lastY > window.innerHeight - edge ? Math.max(4, Math.round((session.lastY - (window.innerHeight - edge)) / 8)) : 0;
+      if (speed) window.scrollBy(0, speed);
+      session.autoScrollFrame = window.requestAnimationFrame(tick);
+    };
+    dragSession.current.autoScrollFrame = window.requestAnimationFrame(tick);
   };
 
   const startDrag = (event, id) => {
@@ -246,19 +269,18 @@ export default function App() {
 
     const updateTarget = (moveEvent) => {
       moveEvent.preventDefault();
+      dragSession.current.lastX = moveEvent.clientX;
+      dragSession.current.lastY = moveEvent.clientY;
       ghost.style.left = `${moveEvent.clientX + 14}px`;
       ghost.style.top = `${moveEvent.clientY + 14}px`;
-      const target = document.elementFromPoint(moveEvent.clientX, moveEvent.clientY)?.closest('[data-item-id]');
-      if (!target || target.dataset.itemId === id) {
-        setDragTarget({ id, targetId: null, place: null });
-        return;
-      }
-      const bounds = target.getBoundingClientRect();
-      setDragTarget({ id, targetId: target.dataset.itemId, place: moveEvent.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after' });
+      setDragTarget(resolveDropTarget(moveEvent.clientX, moveEvent.clientY, id));
     };
     const finish = (upEvent) => {
+      const driver = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-driver-id]');
       const target = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-item-id]');
-      if (target && target.dataset.itemId !== id) {
+      if (driver?.dataset.driverId) {
+        save({ ...state, items: state.items.map((entry) => entry.id === id ? { ...entry, driverId: driver.dataset.driverId } : entry) });
+      } else if (target && target.dataset.itemId !== id) {
         const bounds = target.getBoundingClientRect();
         const place = upEvent.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
         save({ ...state, items: moveByAnchor(state.items, id, target.dataset.itemId, place) });
@@ -266,11 +288,12 @@ export default function App() {
       cleanupDrag();
     };
     const cancel = () => cleanupDrag();
-    dragSession.current = { ghost, move: updateTarget, up: finish, cancel };
+    dragSession.current = { ghost, move: updateTarget, up: finish, cancel, lastX: event.clientX, lastY: event.clientY, autoScrollFrame: null };
     window.addEventListener('pointermove', updateTarget, { passive: false });
     window.addEventListener('pointerup', finish, { once: true });
     window.addEventListener('pointercancel', cancel, { once: true });
     window.addEventListener('blur', cancel, { once: true });
+    beginAutoScroll();
   };
 
   const startTouchDrag = (event, id) => {
@@ -292,20 +315,19 @@ export default function App() {
       const currentTouch = moveEvent.touches[0];
       if (!currentTouch) return;
       moveEvent.preventDefault();
+      dragSession.current.lastX = currentTouch.clientX;
+      dragSession.current.lastY = currentTouch.clientY;
       ghost.style.left = `${currentTouch.clientX + 14}px`;
       ghost.style.top = `${currentTouch.clientY + 14}px`;
-      const target = document.elementFromPoint(currentTouch.clientX, currentTouch.clientY)?.closest('[data-item-id]');
-      if (!target || target.dataset.itemId === id) {
-        setDragTarget({ id, targetId: null, place: null });
-        return;
-      }
-      const bounds = target.getBoundingClientRect();
-      setDragTarget({ id, targetId: target.dataset.itemId, place: currentTouch.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after' });
+      setDragTarget(resolveDropTarget(currentTouch.clientX, currentTouch.clientY, id));
     };
     const finish = (endEvent) => {
       const currentTouch = endEvent.changedTouches[0];
+      const driver = currentTouch && document.elementFromPoint(currentTouch.clientX, currentTouch.clientY)?.closest('[data-driver-id]');
       const target = currentTouch && document.elementFromPoint(currentTouch.clientX, currentTouch.clientY)?.closest('[data-item-id]');
-      if (target && target.dataset.itemId !== id) {
+      if (driver?.dataset.driverId) {
+        save({ ...state, items: state.items.map((entry) => entry.id === id ? { ...entry, driverId: driver.dataset.driverId } : entry) });
+      } else if (target && target.dataset.itemId !== id) {
         const bounds = target.getBoundingClientRect();
         const place = currentTouch.clientY < bounds.top + bounds.height / 2 ? 'before' : 'after';
         save({ ...state, items: moveByAnchor(state.items, id, target.dataset.itemId, place) });
@@ -313,11 +335,12 @@ export default function App() {
       cleanupDrag();
     };
     const cancel = () => cleanupDrag();
-    dragSession.current = { ghost, move: updateTarget, up: finish, cancel, kind: 'touch' };
+    dragSession.current = { ghost, move: updateTarget, up: finish, cancel, kind: 'touch', lastX: touch.clientX, lastY: touch.clientY, autoScrollFrame: null };
     window.addEventListener('touchmove', updateTarget, { passive: false });
     window.addEventListener('touchend', finish, { once: true });
     window.addEventListener('touchcancel', cancel, { once: true });
     window.addEventListener('blur', cancel, { once: true });
+    beginAutoScroll();
   };
 
   const moveTouchDrag = (event) => {
@@ -328,7 +351,7 @@ export default function App() {
     <main className="app-shell">
       <header className="app-header"><div><p className="eyebrow">Route Builder</p><h1>Маршрут контрагентов</h1><p className="subtitle">Загрузите Word-список и подготовьте маршрут прямо в браузере.</p></div><label className="primary-button">{busy ? 'Читаем Word…' : 'Загрузить Word'}<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={onFileChange} disabled={busy} /></label></header>
       {error && <div className="notice error">{error}</div>}
-      {!state.items.length ? <section className="empty-start"><div className="upload-icon">↥</div><h2>Начните с Word-файла</h2><p>Поддерживается .docx. Документ обрабатывается локально в браузере и не отправляется на сервер.</p><label className="primary-button large">Выбрать файл<input type="file" accept=".docx" onChange={onFileChange} disabled={busy} /></label></section> : <div className="workspace"><aside className="sidebar"><div className="sidebar-title">Водители</div><button className={`filter-button ${state.selectedDriver === '*' ? 'active' : ''}`} onClick={() => selectDriver('*')}><span>Все</span><b className="count-badge">{counts.all}</b></button><button className={`filter-button ${state.selectedDriver === '' ? 'active' : ''}`} onClick={() => selectDriver('')}><span>Не назначено</span><b className="count-badge">{counts.unassigned}</b></button>{state.drivers.map((driver) => <DriverFilter key={driver.id} driver={driver} count={counts[driver.id] || 0} active={state.selectedDriver === driver.id} onSelect={() => selectDriver(driver.id)} />)}<button className="add-driver" type="button" onClick={addDriver}>+</button></aside><section className="route-panel"><ActiveRouteHeader name={activeName} count={`${visibleItems.length} ${pointCountLabel(visibleItems.length)}`} canManage={state.selectedDriver !== '*' && state.selectedDriver !== ''} onRename={() => { const driver = state.drivers.find((entry) => entry.id === state.selectedDriver); if (driver) setDialog({ type: 'rename-driver', title: 'Переименовать водителя', value: { name: driver.name }, driver }); }} onDelete={() => { const driver = state.drivers.find((entry) => entry.id === state.selectedDriver); if (driver) setDialog({ type: 'confirm', title: 'Удалить водителя?', message: `Точки водителя «${driver.name}» перейдут в «Не назначено».`, confirmLabel: 'Удалить', danger: true, driver }); }} /><ol className="route-list">{visibleItems.map((item, index) => <RouteCard key={item.id} item={item} index={index} swipeOffset={swipe?.id === item.id ? swipe.offset : 0} dragging={dragId === item.id} dropPosition={dragTarget?.targetId === item.id ? dragTarget.place : null} onEdit={editItem} onDelete={deleteItem} onAssign={openAssign} onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onStartDrag={startDrag} onTouchDragStart={startTouchDrag} onTouchDragMove={moveTouchDrag} onTouchDragEnd={() => {}} onPointerCancel={() => { gesture.current = null; cleanupDrag(); setSwipe(null); }} />)}</ol><button className="floating-add" type="button" onClick={() => setDialog({ type: 'add-point', title: 'Новая точка', value: { name: '', comment: '' } })}>+ точка</button></section></div>}
+      {!state.items.length ? <section className="empty-start"><div className="upload-icon">↥</div><h2>Начните с Word-файла</h2><p>Поддерживается .docx. Документ обрабатывается локально в браузере и не отправляется на сервер.</p><label className="primary-button large">Выбрать файл<input type="file" accept=".docx" onChange={onFileChange} disabled={busy} /></label></section> : <div className="workspace"><aside className="sidebar"><div className="sidebar-title">Водители</div><button className={`filter-button ${state.selectedDriver === '*' ? 'active' : ''}`} onClick={() => selectDriver('*')}><span>Все</span><b className="count-badge">{counts.all}</b></button><button className={`filter-button ${state.selectedDriver === '' ? 'active' : ''}`} onClick={() => selectDriver('')}><span>Не назначено</span><b className="count-badge">{counts.unassigned}</b></button>{state.drivers.map((driver) => <DriverFilter key={driver.id} driver={driver} count={counts[driver.id] || 0} active={state.selectedDriver === driver.id} dropTarget={dragTarget?.driverId === driver.id} onSelect={() => selectDriver(driver.id)} />)}<button className="add-driver" type="button" onClick={addDriver}>+</button></aside><section className="route-panel"><ActiveRouteHeader name={activeName} count={`${visibleItems.length} ${pointCountLabel(visibleItems.length)}`} canManage={state.selectedDriver !== '*' && state.selectedDriver !== ''} onRename={() => { const driver = state.drivers.find((entry) => entry.id === state.selectedDriver); if (driver) setDialog({ type: 'rename-driver', title: 'Переименовать водителя', value: { name: driver.name }, driver }); }} onDelete={() => { const driver = state.drivers.find((entry) => entry.id === state.selectedDriver); if (driver) setDialog({ type: 'confirm', title: 'Удалить водителя?', message: `Точки водителя «${driver.name}» перейдут в «Не назначено».`, confirmLabel: 'Удалить', danger: true, driver }); }} /><ol className="route-list">{visibleItems.map((item, index) => <RouteCard key={item.id} item={item} index={index} swipeOffset={swipe?.id === item.id ? swipe.offset : 0} dragging={dragId === item.id} dropPosition={dragTarget?.targetId === item.id ? dragTarget.place : null} onEdit={editItem} onDelete={deleteItem} onAssign={openAssign} onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onStartDrag={startDrag} onTouchDragStart={startTouchDrag} onTouchDragMove={moveTouchDrag} onTouchDragEnd={() => {}} onPointerCancel={() => { gesture.current = null; cleanupDrag(); setSwipe(null); }} />)}</ol><button className="floating-add" type="button" onClick={() => setDialog({ type: 'add-point', title: 'Новая точка', value: { name: '', comment: '' } })}>+ точка</button></section></div>}
     </main>
     <Dialog dialog={dialog} onClose={closeDialog} onSubmit={submitDialog} />
   </>;
