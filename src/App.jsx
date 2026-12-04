@@ -64,7 +64,7 @@ function DriverFilter({ driver, count, active, onSelect, dropTarget }) {
 function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, onDelete, onAssign, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onStartDrag, onTouchDragStart, onTouchDragMove, onTouchDragEnd }) {
   return <li className={`route-card ${!item.comment ? 'compact' : ''} ${dragging ? 'is-dragging' : ''} ${dropPosition ? `drop-${dropPosition}` : ''}`} data-item-id={item.id} onPointerDown={(event) => onPointerDown(event, item.id, 'swipe')} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerUp(event, item.id)} onPointerCancel={onPointerCancel}>
     <div className="card-underlay left-actions"><button type="button" className="action edit" onClick={() => onEdit(item)} aria-label="Редактировать точку">✎ <span>Изменить</span></button><button type="button" className="action delete" onClick={() => onDelete(item)} aria-label="Удалить точку">🗑 <span>Удалить</span></button></div>
-    <div className="card-underlay right-actions"><span className="swipe-assign-hint">Отпустите для выбора водителя →</span><button type="button" className="action assign" onClick={() => onAssign(item.id)}>Назначить водителю →</button></div>
+    <div className="card-underlay right-actions"><span className="swipe-assign-hint">{item.driverId ? 'Отпустите, чтобы снять водителя →' : 'Отпустите для выбора водителя →'}</span><button type="button" className="action assign" onClick={() => onAssign(item.id)}>{item.driverId ? 'Снять водителя →' : 'Назначить водителю →'}</button></div>
     <div className="card-surface" style={{ transform: `translateX(${swipeOffset}px)` }}>
       <div className="card-content"><div className="stop-row"><span className="stop-number">{String(index + 1).padStart(2, '0')}</span><strong>{item.name}</strong></div>{item.comment && <div className="comment">{item.comment}</div>}</div>
       <button className="drag-handle" type="button" data-drag-grip="true" aria-label="Удерживайте, чтобы переместить" onPointerDown={(event) => { event.stopPropagation(); if (event.pointerType !== 'touch') onStartDrag(event, item.id); }} onTouchStart={(event) => { event.stopPropagation(); onTouchDragStart(event, item.id); }} onTouchMove={onTouchDragMove} onTouchEnd={onTouchDragEnd} onTouchCancel={onTouchDragEnd}>⋮⋮</button>
@@ -155,6 +155,11 @@ export default function App() {
   const deleteItem = (item) => setDialog({ type: 'confirm', title: 'Удалить точку?', message: `«${item.name}» будет удалена из маршрута.`, confirmLabel: 'Удалить', danger: true, item });
 
   const openAssign = (id) => {
+    const item = state.items.find((entry) => entry.id === id);
+    if (item?.driverId) {
+      save({ ...state, items: state.items.map((entry) => entry.id === id ? { ...entry, driverId: '' } : entry) });
+      return;
+    }
     if (state.drivers.length === 0) {
       setDialog({ type: 'confirm', title: 'Нет водителей', message: 'Сначала создайте водителя в панели слева.', confirmLabel: 'Понятно' });
     } else if (state.drivers.length === 1) {
