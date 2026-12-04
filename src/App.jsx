@@ -63,8 +63,8 @@ function DriverFilter({ driver, count, active, onSelect }) {
 
 function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, onDelete, onAssign, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onStartDrag, onTouchDragStart, onTouchDragMove, onTouchDragEnd }) {
   return <li className={`route-card ${!item.comment ? 'compact' : ''} ${dragging ? 'is-dragging' : ''} ${dropPosition ? `drop-${dropPosition}` : ''}`} data-item-id={item.id} onPointerDown={(event) => onPointerDown(event, item.id, 'swipe')} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerUp(event, item.id)} onPointerCancel={onPointerCancel}>
-    <div className="card-underlay left-actions"><button type="button" className="action edit" onClick={() => onEdit(item)}>✎ <span>Изменить</span></button><button type="button" className="action delete" onClick={() => onDelete(item)}>🗑 <span>Удалить</span></button></div>
-    <div className="card-underlay right-actions"><button type="button" className="action assign" onClick={() => onAssign(item.id)}>Назначить водителю →</button></div>
+    <div className="card-underlay left-actions"><button type="button" className="action edit" onClick={() => onEdit(item)} aria-label="Редактировать точку">✎ <span>Изменить</span></button><button type="button" className="action delete" onClick={() => onDelete(item)} aria-label="Удалить точку">🗑 <span>Удалить</span></button></div>
+    <div className="card-underlay right-actions"><span className="swipe-assign-hint">Отпустите для выбора водителя →</span><button type="button" className="action assign" onClick={() => onAssign(item.id)}>Назначить водителю →</button></div>
     <div className="card-surface" style={{ transform: `translateX(${swipeOffset}px)` }}>
       <div className="card-content"><div className="stop-row"><span className="stop-number">{String(index + 1).padStart(2, '0')}</span><strong>{item.name}</strong></div>{item.comment && <div className="comment">{item.comment}</div>}</div>
       <button className="drag-handle" type="button" data-drag-grip="true" aria-label="Удерживайте, чтобы переместить" onPointerDown={(event) => { event.stopPropagation(); if (event.pointerType !== 'touch') onStartDrag(event, item.id); }} onTouchStart={(event) => { event.stopPropagation(); onTouchDragStart(event, item.id); }} onTouchMove={onTouchDragMove} onTouchEnd={onTouchDragEnd} onTouchCancel={onTouchDragEnd}>⋮⋮</button>
@@ -97,7 +97,7 @@ function ActiveRouteHeader({ name, count, canManage, onRename, onDelete }) {
     gesture.current = null;
   };
 
-  return <div className={`route-toolbar-shell ${offset ? 'is-open' : ''}`}><div className="route-toolbar-actions"><button type="button" className="toolbar-action edit" onClick={onRename}>✎</button><button type="button" className="toolbar-action delete" onClick={onDelete}>🗑</button></div><div className="route-toolbar" style={{ transform: `translateX(${offset}px)` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gesture.current = null; setOffset(0); }}><div><span className="toolbar-label">Активный маршрут</span><strong>{name}</strong><span className="route-count">{count}</span></div></div></div>;
+  return <div className={`route-toolbar-shell ${offset ? 'is-open' : ''}`}><div className="route-toolbar-actions"><button type="button" className="toolbar-action edit" onClick={onRename} aria-label="Редактировать водителя">✎</button><button type="button" className="toolbar-action delete" onClick={onDelete} aria-label="Удалить водителя">🗑</button></div><div className="route-toolbar" style={{ transform: `translateX(${offset}px)` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gesture.current = null; setOffset(0); }}><div><span className="toolbar-label">Активный маршрут</span><strong>{name}</strong><span className="route-count">{count}</span></div>{canManage && <span className="swipe-hint" aria-label="Свайпните влево для действий">← свайп</span>}</div></div>;
 }
 
 export default function App() {
@@ -197,7 +197,7 @@ export default function App() {
     if (!current.active && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) current.active = true;
     if (!current.active) return;
     event.preventDefault();
-    setSwipe({ id: current.id, offset: Math.max(-122, Math.min(122, current.baseOffset + dx)) });
+    setSwipe({ id: current.id, offset: Math.max(-150, Math.min(150, current.baseOffset + dx)) });
   };
 
   const endGesture = (event, id) => {
@@ -205,10 +205,10 @@ export default function App() {
     if (!current || current.id !== id) return;
     if (current.active) {
       const dx = event.clientX - current.startX;
-      const finalOffset = Math.max(-122, Math.min(122, current.baseOffset + dx));
+      const finalOffset = Math.max(-150, Math.min(150, current.baseOffset + dx));
       if (current.baseOffset < 0 && dx > 15) setSwipe(null);
-      else if (finalOffset <= -58) setSwipe({ id, offset: -116 });
-      else if (dx >= 96 && current.baseOffset === 0) { setSwipe(null); openAssign(id); }
+      else if (finalOffset <= -58) setSwipe({ id, offset: -144 });
+      else if (dx >= 120 && current.baseOffset === 0) { setSwipe(null); openAssign(id); }
       else setSwipe(null);
     } else if (current.baseOffset < 0) setSwipe(null);
     gesture.current = null;
