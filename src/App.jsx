@@ -61,6 +61,14 @@ function DriverFilter({ driver, count, active, onSelect, dropTarget }) {
   return <button className={`driver-filter ${active ? 'active' : ''} ${dropTarget ? 'drop-target' : ''}`} type="button" data-driver-id={driver.id} onClick={onSelect}><span>{driver.name}</span><b className="count-badge">{count}</b></button>;
 }
 
+function TrashIcon() {
+  return <svg className="swipe-action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13M10 10v7M14 10v7" /></svg>;
+}
+
+function CopyIcon() {
+  return <svg className="swipe-action-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="11" height="12" rx="2" /><path d="M15 7V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1" /></svg>;
+}
+
 function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, onDelete, onAssign, onCopy, onCloseSwipe, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onStartDrag, onTouchDragStart, onTouchDragMove, onTouchDragEnd }) {
   const suppressActionClick = useRef(false);
   const actionGesture = useRef(null);
@@ -73,7 +81,9 @@ function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, o
     onPointerMove(event);
   };
   const handlePointerUp = (event) => {
+    const wasAction = Boolean(actionGesture.current);
     actionGesture.current = null;
+    if (wasAction && !suppressActionClick.current) return;
     onPointerUp(event, item.id);
   };
   const runAction = (event, action) => {
@@ -86,7 +96,7 @@ function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, o
     action();
   };
   return <li className={`route-card ${!item.comment ? 'compact' : ''} ${dragging ? 'is-dragging' : ''} ${dropPosition ? `drop-${dropPosition}` : ''}`} data-item-id={item.id} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={onPointerCancel}>
-    {swipeOffset < 0 && <div className="swipe-tray swipe-tray-edit"><button type="button" className="action edit" onClick={(event) => runAction(event, () => onEdit(item))} aria-label="Редактировать точку">✎ <span>Изменить</span></button><button type="button" className="action delete" onClick={(event) => runAction(event, () => onDelete(item))} aria-label="Удалить точку">🗑 <span>Удалить</span></button><button type="button" className="action assign" onClick={(event) => runAction(event, () => onAssign(item.id))} aria-label={item.driverId ? 'Снять водителя' : 'Переместить водителю'}>🚚 <span>{item.driverId ? 'Снять' : 'Водителю'}</span></button><button type="button" className="action copy" onClick={(event) => runAction(event, () => onCopy(item))} aria-label="Копировать название заказа">⧉ <span>Копировать</span></button></div>}
+    {swipeOffset < 0 && <div className="swipe-tray swipe-tray-edit"><button type="button" className="action edit" onClick={(event) => runAction(event, () => onEdit(item))} aria-label="Редактировать точку">✎</button><button type="button" className="action delete" onClick={(event) => runAction(event, () => onDelete(item))} aria-label="Удалить точку"><TrashIcon /></button><button type="button" className="action assign" onClick={(event) => runAction(event, () => onAssign(item.id))} aria-label={item.driverId ? 'Снять водителя' : 'Переместить водителю'}>🚚</button><button type="button" className="action copy" onClick={(event) => runAction(event, () => onCopy(item))} aria-label="Копировать название заказа"><CopyIcon /></button></div>}
         <div className={`card-surface ${swipeOffset !== 0 ? 'is-swiping' : ''}`} style={{ transform: `translateX(${swipeOffset}px)` }}>
       <div className="card-content"><div className="stop-row"><span className="stop-number">{String(index + 1).padStart(2, '0')}</span><strong>{item.name}</strong></div>{item.comment && <div className="comment">{item.comment}</div>}</div>
       <button className="drag-handle" type="button" data-drag-grip="true" aria-label="Удерживайте, чтобы переместить" onPointerDown={(event) => { event.stopPropagation(); if (event.pointerType !== 'touch') onStartDrag(event, item.id); }} onTouchStart={(event) => { event.stopPropagation(); onTouchDragStart(event, item.id); }} onTouchMove={onTouchDragMove} onTouchEnd={onTouchDragEnd} onTouchCancel={onTouchDragEnd}>⠿</button>

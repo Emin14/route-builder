@@ -35,3 +35,8 @@
 
 /* Compact left action tray */
 .swipe-tray{width:270px;min-width:270px}
+
+/* Icon-only swipe actions */
+.swipe-tray .action{font-size:25px;line-height:1}
+.swipe-tray .action span{display:none!important}
+.swipe-action-icon{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
