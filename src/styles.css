@@ -26,3 +26,5 @@
 .route-card.compact .drag-handle{height:30px;min-height:30px}
 
 .stop-row{gap:5px}
+
+.card-content{padding-left:38px!important}
