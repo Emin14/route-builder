@@ -17,3 +17,6 @@
 
 /* Rounded integrated drag grip */
 .drag-handle{left:5px;top:5px;width:28px;height:calc(100% - 10px);min-height:0;border:1px solid #d7dee8;border-radius:9px;background:#f8fafc;box-shadow:0 1px 3px #10182818}
+
+/* Slightly smaller swipe action labels */
+.swipe-tray .action span{font-size:11.5px}
