@@ -63,8 +63,7 @@ function DriverFilter({ driver, count, active, onSelect, dropTarget }) {
 
 function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, onDelete, onAssign, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onStartDrag, onTouchDragStart, onTouchDragMove, onTouchDragEnd }) {
   return <li className={`route-card ${!item.comment ? 'compact' : ''} ${dragging ? 'is-dragging' : ''} ${dropPosition ? `drop-${dropPosition}` : ''}`} data-item-id={item.id} onPointerDown={(event) => onPointerDown(event, item.id, 'swipe')} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerUp(event, item.id)} onPointerCancel={onPointerCancel}>
-    {swipeOffset < 0 && <div className="swipe-tray swipe-tray-edit"><button type="button" className="action edit" onClick={() => onEdit(item)} aria-label="Редактировать точку">✎ <span>Изменить</span></button><button type="button" className="action delete" onClick={() => onDelete(item)} aria-label="Удалить точку">🗑 <span>Удалить</span></button></div>}
-    {swipeOffset > 0 && <div className="swipe-tray swipe-tray-assign"><button type="button" className="action assign" onClick={() => onAssign(item.id)}>{item.driverId ? 'Снять водителя →' : 'Назначить водителю →'}</button></div>}
+    {swipeOffset < 0 && <div className="swipe-tray swipe-tray-edit"><button type="button" className="action edit" onClick={() => onEdit(item)} aria-label="Редактировать точку">✎ <span>Изменить</span></button><button type="button" className="action delete" onClick={() => onDelete(item)} aria-label="Удалить точку">🗑 <span>Удалить</span></button><button type="button" className="action assign" onClick={() => onAssign(item.id)} aria-label={item.driverId ? 'Снять водителя' : 'Переместить водителю'}>🚚 <span>{item.driverId ? 'Снять' : 'Водителю'}</span></button></div>}
         <div className={`card-surface ${swipeOffset !== 0 ? 'is-swiping' : ''}`} style={{ transform: `translateX(${swipeOffset}px)` }}>
       <div className="card-content"><div className="stop-row"><span className="stop-number">{String(index + 1).padStart(2, '0')}</span><strong>{item.name}</strong></div>{item.comment && <div className="comment">{item.comment}</div>}</div>
       <button className="drag-handle" type="button" data-drag-grip="true" aria-label="Удерживайте, чтобы переместить" onPointerDown={(event) => { event.stopPropagation(); if (event.pointerType !== 'touch') onStartDrag(event, item.id); }} onTouchStart={(event) => { event.stopPropagation(); onTouchDragStart(event, item.id); }} onTouchMove={onTouchDragMove} onTouchEnd={onTouchDragEnd} onTouchCancel={onTouchDragEnd}>⋮⋮</button>
@@ -202,7 +201,7 @@ export default function App() {
     if (!current.active && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) current.active = true;
     if (!current.active) return;
     event.preventDefault();
-    setSwipe({ id: current.id, offset: Math.max(-150, Math.min(150, current.baseOffset + dx)) });
+    setSwipe({ id: current.id, offset: Math.max(-220, Math.min(0, current.baseOffset + dx)) });
   };
 
   const endGesture = (event, id) => {
@@ -210,10 +209,9 @@ export default function App() {
     if (!current || current.id !== id) return;
     if (current.active) {
       const dx = event.clientX - current.startX;
-      const finalOffset = Math.max(-150, Math.min(150, current.baseOffset + dx));
+      const finalOffset = Math.max(-220, Math.min(0, current.baseOffset + dx));
       if (current.baseOffset < 0 && dx > 15) setSwipe(null);
-      else if (finalOffset <= -58) setSwipe({ id, offset: -144 });
-      else if (dx >= 120 && current.baseOffset === 0) { setSwipe(null); openAssign(id); }
+      else if (finalOffset <= -90) setSwipe({ id, offset: -216 });
       else setSwipe(null);
     } else if (current.baseOffset < 0) setSwipe(null);
     gesture.current = null;
