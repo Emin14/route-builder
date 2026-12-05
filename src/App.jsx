@@ -11,7 +11,7 @@ function emptyState() {
 function readStoredState() {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (stored && Array.isArray(stored.items) && Array.isArray(stored.drivers)) return stored;
+    if (stored && Array.isArray(stored.items) && Array.isArray(stored.drivers)) return { ...stored, items: normalizeItemIds(stored.items) };
   } catch {
     // Invalid local storage is treated as an empty route.
   }
@@ -20,6 +20,16 @@ function readStoredState() {
 
 function makeId(prefix) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function normalizeItemIds(items) {
+  const seen = new Set();
+  return items.map((item) => {
+    let id = item.id || makeId('point');
+    while (seen.has(id)) id = makeId('point');
+    seen.add(id);
+    return { ...item, id };
+  });
 }
 
 async function extractDocxPoints(file) {
@@ -146,8 +156,9 @@ export default function App() {
   const dragSession = useRef(null);
 
   const save = useCallback((next) => {
-    setState(next);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const normalized = { ...next, items: normalizeItemIds(next.items) };
+    setState(normalized);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
   }, []);
 
   const visibleItems = useMemo(() => state.selectedDriver === '*'
@@ -341,6 +352,9 @@ export default function App() {
       setDragTarget(resolveDropTarget(moveEvent.clientX, moveEvent.clientY, id));
     };
     const finish = (upEvent) => {
+      const session = dragSession.current;
+      if (!session || session.finished) return;
+      session.finished = true;
       const driver = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-driver-id]');
       const target = document.elementFromPoint(upEvent.clientX, upEvent.clientY)?.closest('[data-item-id]');
       if (driver?.dataset.driverId) {
@@ -387,6 +401,9 @@ export default function App() {
       setDragTarget(resolveDropTarget(currentTouch.clientX, currentTouch.clientY, id));
     };
     const finish = (endEvent) => {
+      const session = dragSession.current;
+      if (!session || session.finished) return;
+      session.finished = true;
       const currentTouch = endEvent.changedTouches[0];
       const driver = currentTouch && document.elementFromPoint(currentTouch.clientX, currentTouch.clientY)?.closest('[data-driver-id]');
       const target = currentTouch && document.elementFromPoint(currentTouch.clientX, currentTouch.clientY)?.closest('[data-item-id]');
