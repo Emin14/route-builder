@@ -24,3 +24,5 @@
 /* Minimal grip: visible hit area without a floating pill */
 .drag-handle{left:5px;top:50%;width:28px;height:30px;min-height:30px;transform:translateY(-50%);border:0;border-radius:8px;background:transparent;box-shadow:none;color:#98a2b3;font-size:18px;letter-spacing:0;line-height:1}
 .route-card.compact .drag-handle{height:30px;min-height:30px}
+
+.stop-row{gap:5px}
