@@ -62,8 +62,31 @@ function DriverFilter({ driver, count, active, onSelect, dropTarget }) {
 }
 
 function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, onDelete, onAssign, onCopy, onCloseSwipe, onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onStartDrag, onTouchDragStart, onTouchDragMove, onTouchDragEnd }) {
-  return <li className={`route-card ${!item.comment ? 'compact' : ''} ${dragging ? 'is-dragging' : ''} ${dropPosition ? `drop-${dropPosition}` : ''}`} data-item-id={item.id} onPointerDown={(event) => onPointerDown(event, item.id, 'swipe')} onPointerMove={onPointerMove} onPointerUp={(event) => onPointerUp(event, item.id)} onPointerCancel={onPointerCancel}>
-    {swipeOffset < 0 && <div className="swipe-tray swipe-tray-edit"><button type="button" className="action edit" onClick={() => { onCloseSwipe(); onEdit(item); }} aria-label="Редактировать точку">✎ <span>Изменить</span></button><button type="button" className="action delete" onClick={() => { onCloseSwipe(); onDelete(item); }} aria-label="Удалить точку">🗑 <span>Удалить</span></button><button type="button" className="action assign" onClick={() => { onCloseSwipe(); onAssign(item.id); }} aria-label={item.driverId ? 'Снять водителя' : 'Переместить водителю'}>🚚 <span>{item.driverId ? 'Снять' : 'Водителю'}</span></button><button type="button" className="action copy" onClick={() => { onCloseSwipe(); onCopy(item); }} aria-label="Копировать название заказа">⧉ <span>Копировать</span></button></div>}
+  const suppressActionClick = useRef(false);
+  const actionGesture = useRef(null);
+  const handlePointerDown = (event) => {
+    actionGesture.current = event.target.closest('.swipe-tray button') ? { x: event.clientX } : null;
+    onPointerDown(event, item.id, 'swipe');
+  };
+  const handlePointerMove = (event) => {
+    if (actionGesture.current && event.clientX - actionGesture.current.x > 15) suppressActionClick.current = true;
+    onPointerMove(event);
+  };
+  const handlePointerUp = (event) => {
+    actionGesture.current = null;
+    onPointerUp(event, item.id);
+  };
+  const runAction = (event, action) => {
+    if (suppressActionClick.current) {
+      suppressActionClick.current = false;
+      event.preventDefault();
+      return;
+    }
+    onCloseSwipe();
+    action();
+  };
+  return <li className={`route-card ${!item.comment ? 'compact' : ''} ${dragging ? 'is-dragging' : ''} ${dropPosition ? `drop-${dropPosition}` : ''}`} data-item-id={item.id} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerCancel={onPointerCancel}>
+    {swipeOffset < 0 && <div className="swipe-tray swipe-tray-edit"><button type="button" className="action edit" onClick={(event) => runAction(event, () => onEdit(item))} aria-label="Редактировать точку">✎ <span>Изменить</span></button><button type="button" className="action delete" onClick={(event) => runAction(event, () => onDelete(item))} aria-label="Удалить точку">🗑 <span>Удалить</span></button><button type="button" className="action assign" onClick={(event) => runAction(event, () => onAssign(item.id))} aria-label={item.driverId ? 'Снять водителя' : 'Переместить водителю'}>🚚 <span>{item.driverId ? 'Снять' : 'Водителю'}</span></button><button type="button" className="action copy" onClick={(event) => runAction(event, () => onCopy(item))} aria-label="Копировать название заказа">⧉ <span>Копировать</span></button></div>}
         <div className={`card-surface ${swipeOffset !== 0 ? 'is-swiping' : ''}`} style={{ transform: `translateX(${swipeOffset}px)` }}>
       <div className="card-content"><div className="stop-row"><span className="stop-number">{String(index + 1).padStart(2, '0')}</span><strong>{item.name}</strong></div>{item.comment && <div className="comment">{item.comment}</div>}</div>
       <button className="drag-handle" type="button" data-drag-grip="true" aria-label="Удерживайте, чтобы переместить" onPointerDown={(event) => { event.stopPropagation(); if (event.pointerType !== 'touch') onStartDrag(event, item.id); }} onTouchStart={(event) => { event.stopPropagation(); onTouchDragStart(event, item.id); }} onTouchMove={onTouchDragMove} onTouchEnd={onTouchDragEnd} onTouchCancel={onTouchDragEnd}>⠿</button>
@@ -215,9 +238,10 @@ export default function App() {
   const selectDriver = (selectedDriver) => save({ ...state, selectedDriver });
 
   const startGesture = (event, id) => {
-    if (event.target.closest('button')) return;
+    const actionButton = event.target.closest('.swipe-tray button');
+    if (event.target.closest('button') && !actionButton) return;
     const currentOpen = swipe?.id === id ? swipe.offset : 0;
-    gesture.current = { id, startX: event.clientX, startY: event.clientY, baseOffset: currentOpen, active: false };
+    gesture.current = { id, startX: event.clientX, startY: event.clientY, baseOffset: currentOpen, active: false, fromAction: Boolean(actionButton) };
     try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* synthetic events may not have a capturable pointer */ }
   };
 
@@ -229,7 +253,7 @@ export default function App() {
     if (!current.active && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) current.active = true;
     if (!current.active) return;
     event.preventDefault();
-    setSwipe({ id: current.id, offset: Math.max(-324, Math.min(0, current.baseOffset + dx)) });
+    setSwipe({ id: current.id, offset: Math.max(-274, Math.min(0, current.baseOffset + dx)) });
   };
 
   const endGesture = (event, id) => {
@@ -237,9 +261,9 @@ export default function App() {
     if (!current || current.id !== id) return;
     if (current.active) {
       const dx = event.clientX - current.startX;
-      const finalOffset = Math.max(-324, Math.min(0, current.baseOffset + dx));
+      const finalOffset = Math.max(-274, Math.min(0, current.baseOffset + dx));
       if (current.baseOffset < 0 && dx > 15) setSwipe(null);
-      else if (finalOffset <= -130) setSwipe({ id, offset: -320 });
+      else if (finalOffset <= -110) setSwipe({ id, offset: -270 });
       else setSwipe(null);
     } else if (current.baseOffset < 0) setSwipe(null);
     gesture.current = null;

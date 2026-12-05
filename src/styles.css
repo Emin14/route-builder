@@ -32,3 +32,6 @@
 .stop-row{gap:3px}
 
 .stop-row{gap:2px}
+
+/* Compact left action tray */
+.swipe-tray{width:270px;min-width:270px}
