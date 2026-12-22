@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as mammoth from 'mammoth/mammoth.browser';
 import { countItems, moveByAnchor, normalizePointText, pointCountLabel } from './routeModel.js';
+import { buildRouteDocx } from './routeExport.js';
 
 const STORAGE_KEY = 'route-builder-state-v1';
 
@@ -114,13 +115,27 @@ function RouteCard({ item, index, swipeOffset, dragging, dropPosition, onEdit, o
   </li>;
 }
 
-function ActiveRouteHeader({ name, count, canManage, onRename, onDelete }) {
+function ActiveRouteHeader({ name, count, canManage, onRename, onDelete, onDownload }) {
   const [offset, setOffset] = useState(0);
   const gesture = useRef(null);
+  const closeSwipe = () => {
+    const current = gesture.current;
+    // Invalidate the gesture BEFORE releasing capture: late mobile pointer
+    // events must not reopen the tray after an action or cancellation.
+    gesture.current = null;
+    if (current?.target.hasPointerCapture?.(current.pointerId)) {
+      current.target.releasePointerCapture(current.pointerId);
+    }
+    setOffset(0);
+  };
+  const runAction = (action) => {
+    closeSwipe();
+    action();
+  };
   const down = (event) => {
     if (!canManage || event.target.closest('button')) return;
     try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* synthetic events may not have a capturable pointer */ }
-    gesture.current = { x: event.clientX, y: event.clientY, active: false };
+    gesture.current = { x: event.clientX, y: event.clientY, active: false, target: event.currentTarget, pointerId: event.pointerId };
   };
   const move = (event) => {
     if (!gesture.current) return;
@@ -129,17 +144,27 @@ function ActiveRouteHeader({ name, count, canManage, onRename, onDelete }) {
     if (!gesture.current.active && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) gesture.current.active = true;
     if (!gesture.current.active) return;
     event.preventDefault();
-    setOffset(Math.max(-112, Math.min(0, dx)));
+    setOffset(Math.max(-156, Math.min(0, dx)));
   };
   const up = (event) => {
     if (!gesture.current) return;
     const dx = event.clientX - gesture.current.x;
-    if (gesture.current.active && dx < -55) setOffset(-108);
+    if (gesture.current.active && dx < -55) setOffset(-150);
     else if (gesture.current.active) setOffset(0);
     gesture.current = null;
   };
 
-  return <div className={`route-toolbar-shell ${offset ? 'is-open' : ''}`}><div className="route-toolbar-actions"><button type="button" className="toolbar-action edit" onClick={onRename} aria-label="Редактировать водителя">✎</button><button type="button" className="toolbar-action delete" onClick={onDelete} aria-label="Удалить водителя">🗑</button></div><div className="route-toolbar" style={{ transform: `translateX(${offset}px)` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { gesture.current = null; setOffset(0); }}><div><span className="toolbar-label">Активный маршрут</span><strong>{name}</strong><span className="route-count">{count}</span></div>{canManage && <span className="swipe-hint" aria-label="Свайпните влево для действий">← свайп</span>}</div></div>;
+  return <div className={`route-toolbar-shell ${offset ? 'is-open' : ''}`}>
+    {canManage && offset < 0 && <div className="route-toolbar-actions">
+      <button type="button" className="toolbar-action edit" onClick={() => runAction(onRename)} aria-label="Редактировать водителя">✎</button>
+      <button type="button" className="toolbar-action delete" onClick={() => runAction(onDelete)} aria-label="Удалить водителя">🗑</button>
+      <button type="button" className="toolbar-action download" onClick={() => runAction(onDownload)} aria-label="Скачать маршрут"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg></button>
+    </div>}
+    <div className="route-toolbar" style={{ transform: `translateX(${offset}px)` }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={closeSwipe}>
+      <div><span className="toolbar-label">Активный маршрут</span><strong>{name}</strong><span className="route-count">{count}</span></div>
+      {canManage && <span className="swipe-hint" aria-label="Свайпните влево для действий">← свайп</span>}
+    </div>
+  </div>;
 }
 
 export default function App() {
@@ -166,6 +191,23 @@ export default function App() {
     : state.items.filter((item) => item.driverId === state.selectedDriver), [state.items, state.selectedDriver]);
   const counts = useMemo(() => countItems(state.items, state.drivers), [state.items, state.drivers]);
   const activeName = state.selectedDriver === '*' ? 'Все водители' : state.selectedDriver === '' ? 'Не назначено' : state.drivers.find((driver) => driver.id === state.selectedDriver)?.name || 'Водитель';
+
+  const downloadRoute = async () => {
+    setError('');
+    try {
+      const blob = await buildRouteDocx(state);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Маршрут — ${activeName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')}.docx`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      setError('Не удалось подготовить Word-файл. Попробуйте скачать маршрут ещё раз.');
+    }
+  };
 
   const closeDialog = () => { setDialog(null); setPendingFile(null); };
 
@@ -433,7 +475,7 @@ export default function App() {
     <main className="app-shell">
       <header className="app-header"><div><p className="eyebrow">Route Builder</p><h1>Маршрут контрагентов</h1><p className="subtitle">Загрузите Word-список и подготовьте маршрут прямо в браузере.</p></div><label className="primary-button">{busy ? 'Читаем Word…' : 'Загрузить Word'}<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={onFileChange} disabled={busy} /></label></header>
       {error && <div className="notice error">{error}</div>}{message && <div className="notice success">{message}</div>}
-      {!state.items.length ? <section className="empty-start"><div className="upload-icon">↥</div><h2>Начните с Word-файла</h2><p>Поддерживается .docx. Документ обрабатывается локально в браузере и не отправляется на сервер.</p><label className="primary-button large">Выбрать файл<input type="file" accept=".docx" onChange={onFileChange} disabled={busy} /></label></section> : <div className="workspace"><aside className="sidebar"><div className="sidebar-title">Водители</div><button className={`filter-button ${state.selectedDriver === '*' ? 'active' : ''}`} onClick={() => selectDriver('*')}><span>Все</span><b className="count-badge">{counts.all}</b></button><button className={`filter-button ${state.selectedDriver === '' ? 'active' : ''}`} onClick={() => selectDriver('')}><span>Не назначено</span><b className="count-badge">{counts.unassigned}</b></button>{state.drivers.map((driver) => <DriverFilter key={driver.id} driver={driver} count={counts[driver.id] || 0} active={state.selectedDriver === driver.id} dropTarget={dragTarget?.driverId === driver.id} onSelect={() => selectDriver(driver.id)} />)}<button className="add-driver" type="button" onClick={addDriver}>+</button></aside><section className="route-panel"><ActiveRouteHeader name={activeName} count={`${visibleItems.length} ${pointCountLabel(visibleItems.length)}`} canManage={state.selectedDriver !== '*' && state.selectedDriver !== ''} onRename={() => { const driver = state.drivers.find((entry) => entry.id === state.selectedDriver); if (driver) setDialog({ type: 'rename-driver', title: 'Переименовать водителя', value: { name: driver.name }, driver }); }} onDelete={() => { const driver = state.drivers.find((entry) => entry.id === state.selectedDriver); if (driver) setDialog({ type: 'confirm', title: 'Удалить водителя?', message: `Точки водителя «${driver.name}» перейдут в «Не назначено».`, confirmLabel: 'Удалить', danger: true, driver }); }} /><div className="orders-swipe-hint">Свайп карточки влево — действия</div><ol key={state.selectedDriver} className="route-list">{visibleItems.map((item, index) => <RouteCard key={item.id} item={item} index={index} swipeOffset={swipe?.id === item.id ? swipe.offset : 0} dragging={dragId === item.id} dropPosition={dragTarget?.targetId === item.id ? dragTarget.place : null} onEdit={editItem} onDelete={deleteItem} onAssign={openAssign} onCopy={copyItemName} onCloseSwipe={() => setSwipe(null)} onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onStartDrag={startDrag} onTouchDragStart={startTouchDrag} onTouchDragMove={moveTouchDrag} onTouchDragEnd={() => {}} onPointerCancel={() => { gesture.current = null; cleanupDrag(); setSwipe(null); }} />)}</ol><button className="floating-add" type="button" onClick={() => setDialog({ type: 'add-point', title: 'Новая точка', value: { name: '', comment: '' } })}>+ точка</button></section></div>}
+      {!state.items.length ? <section className="empty-start"><div className="upload-icon">↥</div><h2>Начните с Word-файла</h2><p>Поддерживается .docx. Документ обрабатывается локально в браузере и не отправляется на сервер.</p><label className="primary-button large">Выбрать файл<input type="file" accept=".docx" onChange={onFileChange} disabled={busy} /></label></section> : <div className="workspace"><aside className="sidebar"><div className="sidebar-title">Водители</div><button className={`filter-button ${state.selectedDriver === '*' ? 'active' : ''}`} onClick={() => selectDriver('*')}><span>Все</span><b className="count-badge">{counts.all}</b></button><button className={`filter-button ${state.selectedDriver === '' ? 'active' : ''}`} onClick={() => selectDriver('')}><span>Не назначено</span><b className="count-badge">{counts.unassigned}</b></button>{state.drivers.map((driver) => <DriverFilter key={driver.id} driver={driver} count={counts[driver.id] || 0} active={state.selectedDriver === driver.id} dropTarget={dragTarget?.driverId === driver.id} onSelect={() => selectDriver(driver.id)} />)}<button className="add-driver" type="button" onClick={addDriver}>+</button></aside><section className="route-panel">{state.drivers.some((driver) => driver.id === state.selectedDriver) && <ActiveRouteHeader key={`driver-header-${state.selectedDriver}`} onDownload={downloadRoute} name={activeName} count={`${visibleItems.length} ${pointCountLabel(visibleItems.length)}`} canManage={state.selectedDriver !== '*' && state.selectedDriver !== ''} onRename={() => { const driver = state.drivers.find((entry) => entry.id === state.selectedDriver); if (driver) setDialog({ type: 'rename-driver', title: 'Переименовать водителя', value: { name: driver.name }, driver }); }} onDelete={() => { const driver = state.drivers.find((entry) => entry.id === state.selectedDriver); if (driver) setDialog({ type: 'confirm', title: 'Удалить водителя?', message: `Точки водителя «${driver.name}» перейдут в «Не назначено».`, confirmLabel: 'Удалить', danger: true, driver }); }} />}<div className="orders-swipe-hint">Свайп карточки влево — действия</div><ol key={state.selectedDriver} className="route-list">{visibleItems.map((item, index) => <RouteCard key={item.id} item={item} index={index} swipeOffset={swipe?.id === item.id ? swipe.offset : 0} dragging={dragId === item.id} dropPosition={dragTarget?.targetId === item.id ? dragTarget.place : null} onEdit={editItem} onDelete={deleteItem} onAssign={openAssign} onCopy={copyItemName} onCloseSwipe={() => setSwipe(null)} onPointerDown={startGesture} onPointerMove={moveGesture} onPointerUp={endGesture} onStartDrag={startDrag} onTouchDragStart={startTouchDrag} onTouchDragMove={moveTouchDrag} onTouchDragEnd={() => {}} onPointerCancel={() => { gesture.current = null; cleanupDrag(); setSwipe(null); }} />)}</ol><button className="floating-add" type="button" onClick={() => setDialog({ type: 'add-point', title: 'Новая точка', value: { name: '', comment: '' } })}>+ точка</button></section></div>}
     </main>
     <Dialog dialog={dialog} onClose={closeDialog} onSubmit={submitDialog} />
   </>;

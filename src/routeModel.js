@@ -1,3 +1,17 @@
+export function formatRouteText({ items, drivers, selectedDriver }) {
+  if (selectedDriver === '*') {
+    const groups = drivers.map((driver) => driver.id);
+    if (items.some((item) => !item.driverId) || !groups.length) groups.push('');
+    return groups.map((driverId) => formatRouteText({ items, drivers, selectedDriver: driverId })).join('\n');
+  }
+  const name = drivers.find((driver) => driver.id === selectedDriver)?.name || 'Не назначено';
+  const points = items.filter((item) => item.driverId === selectedDriver);
+  return [`${name}:`, ...points.map((item, index) => {
+    const comment = item.comment?.trim();
+    return `${index + 1}. ${item.name}${comment ? ` (${comment.replace(/\s+/g, ' ')})` : ''}`;
+  })].join('\n') + '\n';
+}
+
 export function pointCountLabel(count) {
   const n10 = count % 10;
   const n100 = count % 100;

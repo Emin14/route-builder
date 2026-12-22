@@ -9,12 +9,14 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "docx": "^9.19.0",
     "mammoth": "^1.9.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.0.4",
+    "jszip": "^3.10.2",
     "vite": "^7.1.7"
   }
 }

@@ -1,6 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { countItems, moveByAnchor, normalizePointText, pointCountLabel } from './routeModel.js';
+import * as routeModel from './routeModel.js';
+
+test('exports a selected driver with current point order and numbering', () => {
+  const state = { selectedDriver: 'd1', drivers: [{ id: 'd1', name: 'Иван' }], items: [
+    { name: 'Вторая', driverId: 'd1', comment: 'Вход со двора' },
+    { name: 'Чужая', driverId: '' },
+    { name: 'Первая', driverId: 'd1' },
+  ] };
+  assert.equal(routeModel.formatRouteText(state), 'Иван:\n1. Вторая (Вход со двора)\n2. Первая\n');
+});
+
+test('exports all drivers as separate numbered blocks, including unassigned points', () => {
+  const state = { selectedDriver: '*', drivers: [{ id: 'd1', name: 'Иван' }, { id: 'd2', name: 'Анна' }], items: [
+    { name: 'Без водителя', driverId: '' }, { name: 'Склад', driverId: 'd1' }, { name: 'Магазин', driverId: 'd1' },
+  ] };
+  assert.equal(routeModel.formatRouteText(state), 'Иван:\n1. Склад\n2. Магазин\n\nАнна:\n\nНе назначено:\n1. Без водителя\n');
+  assert.equal(routeModel.formatRouteText({ ...state, selectedDriver: '' }), 'Не назначено:\n1. Без водителя\n');
+  assert.equal(routeModel.formatRouteText({ ...state, selectedDriver: 'd2' }), 'Анна:\n');
+});
 
 test('moves an item after the visible anchor without mutating input', () => {
   const input = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];

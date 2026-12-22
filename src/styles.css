@@ -36,6 +36,11 @@
 /* Compact left action tray */
 .swipe-tray{width:270px;min-width:270px}
 
+/* Driver swipe actions: edit, delete, download. */
+.route-toolbar-actions .toolbar-action{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;cursor:pointer}
+.toolbar-action.download{background:#059669}
+.toolbar-action:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+
 /* Icon-only swipe actions */
 .swipe-tray .action{font-size:25px;line-height:1}
 .swipe-tray .action span{display:none!important}
