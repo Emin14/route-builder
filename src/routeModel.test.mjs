@@ -37,6 +37,21 @@ test('normalizes imported numbering and whitespace', () => {
   assert.equal(normalizePointText('  37.   Магазин  '), 'Магазин');
 });
 
+test('imports repeated cafe names as one stop in first-occurrence order', () => {
+  const names = [
+    '1. Старый город',
+    '2. Склад',
+    '3. старый   город',
+    '4. Старый город',
+    '5. Старый город, Ленина 10',
+    '  ',
+  ];
+  const original = [...names];
+  assert.deepEqual(routeModel.uniquePointNames(names), ['Старый город', 'Склад', 'Старый город, Ленина 10']);
+  assert.deepEqual(names, original);
+  assert.deepEqual(routeModel.uniquePointNames([]), []);
+});
+
 test('counts all, unassigned, and driver items', () => {
   const items = [{ id: '1', driverId: '' }, { id: '2', driverId: 'd1' }];
   assert.deepEqual(countItems(items, [{ id: 'd1', name: 'А' }]), { all: 2, unassigned: 1, d1: 1 });

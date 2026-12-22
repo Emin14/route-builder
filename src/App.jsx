@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as mammoth from 'mammoth/mammoth.browser';
-import { countItems, moveByAnchor, normalizePointText, pointCountLabel } from './routeModel.js';
+import { countItems, moveByAnchor, pointCountLabel, uniquePointNames } from './routeModel.js';
 import { buildRouteDocx } from './routeExport.js';
 
 const STORAGE_KEY = 'route-builder-state-v1';
@@ -39,10 +39,9 @@ async function extractDocxPoints(file) {
   const listNodes = [...parsed.body.querySelectorAll('li, td')];
   const paragraphNodes = [...parsed.body.querySelectorAll('p, h1, h2, h3')];
   const nodes = listNodes.length ? listNodes : paragraphNodes;
-  const names = nodes
+  const names = uniquePointNames(nodes
     .filter((node) => !(node.querySelector('strong, b') && !node.querySelector('li, td')))
-    .map((node) => normalizePointText(node.textContent || ''))
-    .filter(Boolean);
+    .map((node) => node.textContent || ''));
   return names.map((name) => ({ id: makeId('point'), name, comment: '', driverId: '' }));
 }
 

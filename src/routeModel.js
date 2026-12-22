@@ -37,6 +37,19 @@ export function normalizePointText(value) {
   return value.replace(/\s+/g, ' ').replace(/^\s*(?:\d+\s*[.)]|[-–—•*])\s*/u, '').trim();
 }
 
+export function uniquePointNames(values) {
+  const seen = new Set();
+  const names = [];
+  for (const value of values) {
+    const name = normalizePointText(value);
+    const key = name.toLocaleLowerCase('ru');
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names;
+}
+
 export function countItems(items, drivers) {
   const counts = { all: items.length, unassigned: items.filter((item) => !item.driverId).length };
   drivers.forEach((driver) => { counts[driver.id] = items.filter((item) => item.driverId === driver.id).length; });
